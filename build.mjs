@@ -23,7 +23,7 @@ const head = ({ title, desc, url, extra = '' }) => `<!doctype html>
 <meta property="og:url" content="${url}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${SITE}/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${SITE}/og.png">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest"><link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
 <script>(function(){var r=document.documentElement;function s(){var d=devicePixelRatio||1;for(var n=1;n<=4;n++)r.style.setProperty("--p"+n,Math.max(1,Math.round(n*d))*8/d+"px")}s();addEventListener("resize",s)})()</script>
 <link rel="preload" href="/fonts/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ps2p.woff2" as="font" type="font/woff2" crossorigin>
@@ -43,7 +43,7 @@ const topbar = `<header class="top"><a class="logo" href="/">PICO<b>TOOLS</b></a
 const out = (path, data) => { const dir = path.split('/').slice(0, -1).join('/'); if (dir) mkdirSync(dir, { recursive: true }); writeFileSync(path, data); };
 
 // HOME
-const homeDesc = `${TOOLS.length} ferramentas grátis que rodam no seu navegador: remover fundo de imagem, comprimir imagem e vídeo, cortar vídeo e áudio, juntar e dividir PDF, QR Code e mais. Sem upload, funciona no celular.`;
+const homeDesc = `${TOOLS.length} ferramentas grátis que rodam no navegador: remover fundo com IA, vídeo, áudio, PDF, OCR, CPF e QR Code. 100% local, sem upload e sem cadastro.`;
 out('index.html', head({
   title: `Pico Multitool · ${TOOLS.length} ferramentas grátis que rodam no seu aparelho`, desc: homeDesc, url: SITE + '/',
   extra: ld({ '@context': 'https://schema.org', '@graph': [
@@ -101,7 +101,8 @@ ${footer}
 // sitemap, robots, llms
 const today = new Date().toISOString().slice(0, 10);
 out('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[['/', '1.0'], ...TOOLS.map(t => [`/${t.slug}/`, '0.8'])].map(([p, pr]) => `<url><loc>${SITE}${p}</loc><lastmod>${today}</lastmod><priority>${pr}</priority></url>`).join('\n')}\n</urlset>\n`);
-out('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+const AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'CCBot'];
+out('robots.txt', `User-agent: *\nAllow: /\n\n${AI_BOTS.map(b => `User-agent: ${b}\nAllow: /`).join('\n\n')}\n\nSitemap: ${SITE}/sitemap.xml\n`);
 out('llms.txt', `# Pico Multitool\n\n> ${TOOLS.length} ferramentas gratuitas em português que rodam inteiras no navegador (PDF, imagem, texto, geradores, calculadoras e utilidades de desenvolvedor). Nada é enviado a servidores. Feito por Peter Mac (javaijafoi), em estilo PICO-8. Código aberto (MIT): https://github.com/javaijafoi/pico-tools\n\n${Object.entries(CATS).map(([k, c]) => `## ${c.name}\n${TOOLS.filter(t => t.cat === k).map(t => `- [${t.name}](${SITE}/${t.slug}/): ${t.desc}`).join('\n')}`).join('\n\n')}\n\n## Autor\n- [Portfólio de Peter Mac](https://javaijafoi.dev)\n- [GitHub](https://github.com/javaijafoi)\n`);
 
 out('manifest.webmanifest', JSON.stringify({ name: 'Pico Multitool', short_name: 'Pico Multitool', description: homeDesc, lang: 'pt-BR', start_url: '/', scope: '/', display: 'standalone', background_color: '#1d2b53', theme_color: '#1d2b53', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }], shortcuts: TOOLS.slice(0, 4).map(t => ({ name: t.name, url: `/${t.slug}/` })) }, null, 1));
