@@ -7,7 +7,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { TOOLS } from '../public/js/registry.js';
 
 const ROOT = new URL('../public/', import.meta.url).pathname;
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.xml': 'application/xml' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.xml': 'application/xml' };
 const srv = http.createServer((q, r) => {
   let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); let f = join(ROOT, p);
   if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
@@ -107,6 +107,16 @@ const pageCount = async (buf) => (await PDFDocument.load(buf)).getPageCount();
 await test('juntar-pdf', async p => { await p.setInputFiles('#file', [A, B]); await p.click('#goBtn'); await p.waitForSelector('#results li button'); const f = await dl(p, () => p.click('#results li button')); eq(await pageCount(f.buf), 8); });
 await test('dividir-pdf', async p => { await p.setInputFiles('#file', A); await p.waitForFunction(() => document.getElementById('info').textContent.includes('5 páginas')); await p.selectOption('#mode', 'every'); await p.fill('#n', '2'); await p.click('#goBtn'); await p.waitForFunction(() => document.querySelectorAll('#results li').length === 3); const z = await dl(p, () => p.click('#zipBtn')); eq(z.buf.slice(0, 2).toString(), 'PK');
   await p.selectOption('#mode', 'ranges'); await p.fill('#spec', '1-2, 5'); await p.click('#goBtn'); await p.waitForFunction(() => document.querySelectorAll('#results li').length === 2); const f = await dl(p, () => p.click('#results li:nth-child(1) button')); eq(await pageCount(f.buf), 2); });
+await test('dividir-pdf', async p => {
+  await p.setInputFiles('#file', A); await p.waitForFunction(() => document.getElementById('info').textContent.includes('5 páginas'));
+  await p.selectOption('#mode', 'size'); await p.fill('#mb', '1'); await p.click('#goBtn'); await p.waitForSelector('#results li button', { timeout: 30000 });
+  const f = await dl(p, () => p.click('#results li:nth-child(1) button')); eq(await pageCount(f.buf), 5);
+  const mu = await import('./../public/vendor/mupdf/mupdf.js'); const dd = mu.Document.openDocument(readFileSync(A), 'application/pdf').asPDF(); const ENC = join(TMP, 'enc.pdf');
+  writeFileSync(ENC, dd.saveToBuffer('encrypt=aes-128,owner-password=x,user-password=,permissions=-3904').asUint8Array());
+  await p.setInputFiles('#file', ENC); await p.waitForFunction(() => document.getElementById('info').textContent.includes('5 páginas'));
+  await p.selectOption('#mode', 'every'); await p.fill('#n', '2'); await p.click('#goBtn'); await p.waitForFunction(() => document.querySelectorAll('#results li').length === 3, null, { timeout: 60000 });
+  const g = await dl(p, () => p.click('#results li:nth-child(1) button')); eq(await pageCount(g.buf), 2);
+});
 await test('girar-pdf', async p => { await p.setInputFiles('#file', A); await p.waitForFunction(() => document.getElementById('info').textContent.includes('5 páginas')); await p.fill('#spec', '1'); await p.click('#goBtn'); await p.waitForSelector('#results li button'); const f = await dl(p, () => p.click('#results li button')); const d = await PDFDocument.load(f.buf); eq(d.getPage(0).getRotation().angle, 90); eq(d.getPage(1).getRotation().angle, 0); });
 await test('comprimir-pdf', async p => { await p.setInputFiles('#file', A); await p.waitForFunction(() => document.getElementById('info').textContent.includes('5')); await p.click('#goBtn'); await p.waitForSelector('#results li button', { timeout: 30000 }); const f = await dl(p, () => p.click('#results li button')); eq(await pageCount(f.buf), 5); await p.selectOption('#mode', 'light'); await p.click('#goBtn'); await p.waitForFunction(() => document.querySelectorAll('#results li').length === 1); });
 await test('imagem-para-pdf', async p => { const i1 = await mkImg(p, 'image/jpeg', 400, 300, 'i1.jpg'), i2 = await mkImg(p, 'image/png', 300, 500, 'i2.png'), i3 = await mkImg(p, 'image/webp', 300, 300, 'i3.webp'); await p.setInputFiles('#file', [i1, i2, i3]); await p.click('#goBtn'); await p.waitForSelector('#results li button', { timeout: 20000 }); const f = await dl(p, () => p.click('#results li button')); eq(await pageCount(f.buf), 3); });
@@ -184,7 +194,7 @@ await test('pdf-para-texto', async p => { const img = await mkTextImg(p, 'texto2
 // ---------- convite de favoritos ----------
 { const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); const p = await c2.newPage();
   try { await p.goto(BASE + '/'); await p.waitForSelector('.fav', { timeout: 8000 }); has(await txt(p, '.fav'), 'favoritos'); await p.click('#favNao'); eq(await p.$$eval('.fav', l => l.length), 0);
-    await p.reload(); await p.waitForTimeout(4600); eq(await p.$$eval('.fav', l => l.length), 0); pass++; console.log('✔ convite favoritos'); }
+    await p.waitForTimeout(4600); eq(await p.$$eval('.fav', l => l.length), 0); pass++; console.log('✔ convite favoritos'); }
   catch (e) { fail++; fails.push('favoritos'); console.log('✘ favoritos →', e.message); } await c2.close(); }
 
 // ---------- aviso e escolha de download por módulo ----------

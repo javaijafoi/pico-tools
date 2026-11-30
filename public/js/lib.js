@@ -107,6 +107,7 @@ export function loadScript(src) {
 }
 export const ROOT = new URL('../', import.meta.url).href;
 export const loadPdfLib = async () => { await loadScript(ROOT + 'vendor/pdf-lib.min.js'); return window.PDFLib; };
+export const loadMupdf = () => import(ROOT + 'vendor/mupdf/mupdf.js');
 export const loadJSZip = async () => { await loadScript(ROOT + 'vendor/jszip.min.js'); return window.JSZip; };
 export async function loadPdfJs() {
   const m = await import(ROOT + 'vendor/pdf.min.mjs');
