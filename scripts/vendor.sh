@@ -9,6 +9,5 @@ cp node_modules/pdfjs-dist/build/pdf.min.mjs node_modules/pdfjs-dist/build/pdf.w
 F=node_modules/@fontsource
 cp $F/press-start-2p/files/press-start-2p-latin-400-normal.woff2 public/fonts/ps2p.woff2
 cp $F/press-start-2p/files/press-start-2p-latin-ext-400-normal.woff2 public/fonts/ps2p-ext.woff2
-cp $F/vt323/files/vt323-latin-400-normal.woff2 public/fonts/vt323.woff2
-cp $F/vt323/files/vt323-latin-ext-400-normal.woff2 public/fonts/vt323-ext.woff2
+# Atkinson Hyperlegible Next (atkinson-400/700.woff2) fica versionada em public/fonts.
 cp node_modules/@ffmpeg/ffmpeg/dist/umd/ffmpeg.js node_modules/@ffmpeg/ffmpeg/dist/umd/814.ffmpeg.js $V/

@@ -24,7 +24,9 @@ const head = ({ title, desc, url, extra = '' }) => `<!doctype html>
 <meta property="og:image" content="${SITE}/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${SITE}/og.png">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest">
-<link rel="preload" href="/fonts/vt323.woff2" as="font" type="font/woff2" crossorigin>
+<script>(function(){var r=document.documentElement;function s(){var d=devicePixelRatio||1;for(var n=1;n<=4;n++)r.style.setProperty("--p"+n,Math.max(1,Math.round(n*d))*8/d+"px")}s();addEventListener("resize",s)})()</script>
+<link rel="preload" href="/fonts/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ps2p.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/style.css">
 ${extra}
 </head>`;
@@ -105,7 +107,7 @@ out('llms.txt', `# Pico Multitool\n\n> ${TOOLS.length} ferramentas gratuitas em 
 out('manifest.webmanifest', JSON.stringify({ name: 'Pico Multitool', short_name: 'Pico Multitool', description: homeDesc, lang: 'pt-BR', start_url: '/', scope: '/', display: 'standalone', background_color: '#1d2b53', theme_color: '#1d2b53', icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }], shortcuts: TOOLS.slice(0, 4).map(t => ({ name: t.name, url: `/${t.slug}/` })) }, null, 1));
 
 // service worker: shell em cache, o resto sob demanda
-const shell = ['/', '/css/style.css', '/js/app.js', '/js/lib.js', '/js/registry.js', '/fonts/vt323.woff2', '/fonts/ps2p.woff2', '/favicon.svg'];
+const shell = ['/', '/css/style.css', '/js/app.js', '/js/lib.js', '/js/registry.js', '/fonts/atkinson-400.woff2', '/fonts/ps2p.woff2', '/favicon.svg'];
 out('sw.js', `// gerado por build.mjs
 const V = 'pico-tools-${BUILD}';
 // Motores e modelos (CDN) ficam no cache 'pico-modelos', que sobrevive às novas versões do site.
