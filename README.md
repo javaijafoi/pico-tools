@@ -54,7 +54,7 @@ Sites de ferramentas (juntar PDF, gerar CPF, QR Code…) costumam mandar seus ar
 
 - **[PDF escaneado para texto (OCR)](https://multitool.javaijafoi.dev/pdf-para-texto/)**: Tira o texto de PDFs escaneados e baixa em .txt.
 - **[Juntar PDF](https://multitool.javaijafoi.dev/juntar-pdf/)**: Une vários PDFs em um só, na ordem que você quiser.
-- **[Dividir PDF](https://multitool.javaijafoi.dev/dividir-pdf/)**: Divide por intervalo, por páginas ou em partes iguais.
+- **[Dividir PDF](https://multitool.javaijafoi.dev/dividir-pdf/)**: Divide por intervalo, páginas ou tamanho em MB. Abre PDF protegido.
 - **[Girar PDF](https://multitool.javaijafoi.dev/girar-pdf/)**: Gira todas as páginas ou só as que escolher.
 - **[Comprimir PDF](https://multitool.javaijafoi.dev/comprimir-pdf/)**: Reduz o tamanho do PDF e abre até arquivos protegidos.
 - **[Imagem para PDF](https://multitool.javaijafoi.dev/imagem-para-pdf/)**: Transforma fotos e imagens em um PDF só.
@@ -119,3 +119,7 @@ MIT. Feito por [Peter Mac (javaijafoi)](https://javaijafoi.dev).
 ## Módulos baixados
 
 Ferramentas que precisam de motor ou modelo (vídeo/áudio, OCR, remover fundo) pedem confirmação antes do primeiro download, mostrando o tamanho real, e lembram a escolha (`public/js/modulos.js`). A página inicial tem o painel "Módulos baixados" para remover o que foi guardado (cache `pico-modelos`, que o service worker preserva entre versões).
+
+## Licença de terceiros
+
+`public/vendor/mupdf/` é o [MuPDF](https://mupdf.com) (AGPL-3.0, Artifex), carregado só quando o PDF é protegido em **Dividir PDF**. O código-fonte deste site está neste repositório, público.

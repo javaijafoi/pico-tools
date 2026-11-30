@@ -1,4 +1,4 @@
-import { pdfThumb, h, panel, row, field, btn, input, select, check, fmtBytes, baseName, download, dlBtn, loadImage, canvasBlob, dropzone, fileList, loadPdfLib, loadPdfJs, loadJSZip, status, setStatus, progress, sleep } from '../lib.js';
+import { pdfThumb, h, panel, row, field, btn, input, select, check, fmtBytes, baseName, download, dlBtn, loadImage, canvasBlob, dropzone, fileList, loadPdfLib, loadPdfJs, loadJSZip, loadMupdf, status, setStatus, progress, sleep } from '../lib.js';
 
 const ENC_MSG = 'Este PDF tem proteção contra edição. Use a ferramenta "Comprimir PDF": ela consegue abrir e gerar uma cópia sem a trava.';
 const isEnc = e => /encrypt/i.test(e?.constructor?.name + ' ' + e?.message);
@@ -19,9 +19,9 @@ export function parseRanges(spec, total) {
   return out;
 }
 
-async function openPdf(PDFLib, file) {
+async function openPdf(PDFLib, file, tolerateEnc = false) {
   const buf = await file.arrayBuffer();
-  try { return await PDFLib.PDFDocument.load(buf); }
+  try { return await PDFLib.PDFDocument.load(buf, tolerateEnc ? { ignoreEncryption: true, updateMetadata: false } : undefined); }
   catch (e) { if (isEnc(e)) throw new Error(ENC_MSG); throw new Error('Não consegui abrir este PDF (arquivo corrompido?).'); }
 }
 
@@ -33,9 +33,10 @@ function outputs() {
     const JSZip = await loadJSZip(); const z = new JSZip(); made.forEach(m => z.file(m.name, m.blob));
     download(await z.generateAsync({ type: 'blob' }), 'pdf-partes.zip');
   }, 'g', { id: 'zipBtn', hidden: true });
+  const shareBtn = btn('COMPARTILHAR PARTES', () => navigator.share({ files: made.map(m => new File([m.blob], m.name, { type: m.blob.type || 'application/pdf' })) }).catch(() => {}), '', { id: 'shareBtn', hidden: true });
   const api = {
-    el: h('div', null, ul, zipBtn), made,
-    reset() { ul.replaceChildren(); made.length = 0; zipBtn.hidden = true; },
+    el: h('div', null, ul, zipBtn, shareBtn), made,
+    reset() { ul.replaceChildren(); made.length = 0; zipBtn.hidden = true; shareBtn.hidden = true; },
     add(blob, name, info = '') {
       made.push({ blob, name });
       const isPdf = /pdf/.test(blob.type) || /\.pdf$/i.test(name); const prev = h('div', { class: 'cmp one' });
@@ -43,6 +44,7 @@ function outputs() {
       if (isPdf && made.length <= 6) pdfThumb(blob).then(c => { if (c) prev.append(h('figure', null, c, h('figcaption', { text: 'PRÉVIA · pág. 1' }))); else prev.remove(); });
       else prev.remove();
       zipBtn.hidden = made.length < 2;
+      try { const fs = made.map(m => new File([m.blob], m.name, { type: m.blob.type || 'application/pdf' })); shareBtn.hidden = !(made.length > 1 && navigator.canShare && navigator.canShare({ files: fs })); } catch { shareBtn.hidden = true; }
     },
   };
   return api;
@@ -50,7 +52,7 @@ function outputs() {
 const pdfBlob = bytes => new Blob([bytes], { type: 'application/pdf' });
 
 // Estrutura: um PDF de entrada, mostra nº de páginas, roda uma ação
-function single(root, { title = 'PDF', options = [], action, actionLabel = 'GERAR', needPdfLib = true, auto = false }) {
+function single(root, { title = 'PDF', options = [], action, actionLabel = 'GERAR', needPdfLib = true, auto = false, tolerateEnc = false }) {
   const st = status(), prog = progress(), outp = outputs();
   let file = null, PDFLib = null, pages = 0;
   const info = h('p', { class: 'note', id: 'info' });
@@ -64,7 +66,7 @@ function single(root, { title = 'PDF', options = [], action, actionLabel = 'GERA
   const dz = dropzone({ accept: 'application/pdf,.pdf', label: 'ESCOLHER PDF', onFiles: async ([f]) => {
     file = f; outp.reset(); info.textContent = ''; setStatus(st, 'Lendo…');
     try {
-      if (needPdfLib) { PDFLib = await loadPdfLib(); pages = (await openPdf(PDFLib, f)).getPageCount(); }
+      if (needPdfLib) { PDFLib = await loadPdfLib(); pages = (await openPdf(PDFLib, f, tolerateEnc)).getPageCount(); }
       else { const pj = await loadPdfJs(); const d = await pj.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise.catch(e => { if (e.name === 'PasswordException') return null; throw e; }); pages = d ? d.numPages : 0; d?.destroy?.(); }
       info.textContent = `${f.name} · ${fmtBytes(f.size)}${pages ? ' · ' + pages + ' páginas' : ''}`; setStatus(st, '');
       pdfThumb(f).then(c => { if (c && file === f) info.append(h('div', { class: 'cmp one' }, h('figure', null, c, h('figcaption', { text: 'ENTRADA · pág. 1' })))); });
@@ -96,25 +98,82 @@ export const tools = {
   },
 
   'dividir-pdf'(root) {
-    const mode = select([['ranges', 'Por intervalos (1-3, 4-6…)'], ['every', 'A cada N páginas'], ['each', 'Uma página por arquivo']], { id: 'mode' });
+    const mode = select([['ranges', 'Por intervalos (1-3, 4-6…)'], ['every', 'A cada N páginas'], ['size', 'Por tamanho máximo (MB)'], ['each', 'Uma página por arquivo']], { id: 'mode' });
     const spec = input({ id: 'spec', placeholder: 'ex.: 1-3, 4-10, 11-', value: '' });
     const n = h('input', { type: 'number', id: 'n', value: 10, min: 1 });
-    const fSpec = field('Intervalos (cada vírgula vira um arquivo)', spec), fN = field('Páginas por arquivo', n);
-    const sync = () => { fSpec.hidden = mode.value !== 'ranges'; fN.hidden = mode.value !== 'every'; }; mode.addEventListener('change', sync); sync();
+    const mb = h('input', { type: 'number', id: 'mb', value: 20, min: 1 });
+    const pw = input({ id: 'pw', type: 'password', placeholder: 'só se o PDF pedir senha para abrir' });
+    const fSpec = field('Intervalos (cada vírgula vira um arquivo)', spec), fN = field('Páginas por arquivo', n), fMb = field('Tamanho máximo por arquivo (MB, aproximado)', mb);
+    const sync = () => { fSpec.hidden = mode.value !== 'ranges'; fN.hidden = mode.value !== 'every'; fMb.hidden = mode.value !== 'size'; }; mode.addEventListener('change', sync); sync();
+    // Motor 1: pdf-lib (rápido). Motor 2: mupdf (só carrega se o PDF for cifrado ou o pdf-lib sair com páginas em branco).
+    let mu = null, muDoc = null, muKey = null;
+    const getMu = async (file, st) => {
+      if (!mu) { setStatus(st, 'Carregando o motor para PDFs protegidos (10 MB, só na primeira vez)…'); mu = await loadMupdf(); }
+      if (muKey !== file) {
+        muDoc?.destroy?.();
+        muDoc = mu.Document.openDocument(new Uint8Array(await file.arrayBuffer()), 'application/pdf').asPDF(); muKey = file;
+        if (muDoc.needsPassword() && !muDoc.authenticatePassword(pw.value || '')) { muDoc = null; muKey = null; throw new Error('Este PDF pede senha para abrir. Digite no campo de senha.'); }
+      }
+      return muDoc;
+    };
+    const muPart = async (file, st, idx) => {
+      const d = await getMu(file, st), out = new mu.PDFDocument();
+      for (const i of idx) out.graftPage(-1, d, i);
+      const b = out.saveToBuffer('compress,garbage=2').asUint8Array().slice(); out.destroy?.(); return b;
+    };
+    // confere se a parte tem o nº certo de páginas e se o conteúdo (amostra) é legível
+    const checkPart = async (PDFLib, bytes, cnt) => {
+      try {
+        const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+        if (doc.getPageCount() !== cnt) return false;
+        for (const i of new Set([0, cnt >> 1, cnt - 1])) {
+          const c = doc.getPage(i).node.Contents(); if (!c) continue;
+          const list = c instanceof PDFLib.PDFArray ? c.asArray().map(r => doc.context.lookup(r)) : [c];
+          for (const s of list) if (s && s.contents !== undefined) PDFLib.decodePDFRawStream(s).decode();
+        }
+        return true;
+      } catch { return false; }
+    };
     single(root, {
-      options: [row(field('Como dividir', mode), fSpec, fN)], actionLabel: 'DIVIDIR',
-      action: async ({ file, PDFLib, pages, prog, outp }) => {
-        const src = await openPdf(PDFLib, file); const base = baseName(file.name); let groups = [];
+      options: [row(field('Como dividir', mode), fSpec, fN, fMb), row(field('Senha para abrir (opcional)', pw))], actionLabel: 'DIVIDIR', tolerateEnc: true,
+      action: async ({ file, PDFLib, pages, st, prog, outp }) => {
+        const buf = await file.arrayBuffer();
+        const lib = await PDFLib.PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false });
+        let engine = lib.context.trailerInfo.Encrypt ? 'mupdf' : 'pdflib'; const bad = [];
+        const build = async idx => {
+          const cnt = idx.length;
+          if (engine === 'pdflib') {
+            const d = await PDFLib.PDFDocument.create(); (await d.copyPages(lib, idx)).forEach(p => d.addPage(p));
+            const b = await d.save({ useObjectStreams: true, addDefaultPage: false });
+            if (await checkPart(PDFLib, b, cnt)) return b;
+            engine = 'mupdf';
+          }
+          const b = await muPart(file, st, idx);
+          if (!(await checkPart(PDFLib, b, cnt))) bad.push(`${idx[0] + 1}-${idx[cnt - 1] + 1}`);
+          return b;
+        };
+        const base = baseName(file.name); let groups = [];
         if (mode.value === 'each') groups = Array.from({ length: pages }, (_, i) => [i]);
         else if (mode.value === 'every') { const k = Math.max(1, +n.value || 1); for (let i = 0; i < pages; i += k) groups.push(Array.from({ length: Math.min(k, pages - i) }, (_, j) => i + j)); }
-        else { if (!spec.value.trim()) throw new Error('Informe os intervalos, por exemplo: 1-3, 4-10.'); groups = spec.value.split(',').map(s => s.trim()).filter(Boolean).map(s => parseRanges(s, pages)); }
-        const w = String(groups.length).length;
-        for (let i = 0; i < groups.length; i++) {
-          prog.set(i / groups.length); await sleep(0);
-          const d = await PDFLib.PDFDocument.create(); (await d.copyPages(src, groups[i])).forEach(p => d.addPage(p));
-          const a = groups[i][0] + 1, b = groups[i][groups[i].length - 1] + 1;
-          outp.add(pdfBlob(await d.save()), `${base}-parte-${String(i + 1).padStart(w, '0')}.pdf`, a === b ? `pág. ${a}` : `págs. ${a}-${b}`);
+        else if (mode.value === 'ranges') { if (!spec.value.trim()) throw new Error('Informe os intervalos, por exemplo: 1-3, 4-10.'); groups = spec.value.split(',').map(s => s.trim()).filter(Boolean).map(s => parseRanges(s, pages)); }
+        const emit = (bytes, g, i, w) => { const a = g[0] + 1, b = g[g.length - 1] + 1; outp.add(pdfBlob(bytes), `${base}-parte-${String(i + 1).padStart(w, '0')}.pdf`, a === b ? `pág. ${a}` : `págs. ${a}-${b}`); };
+        if (mode.value === 'size') {
+          const max = Math.max(1, +mb.value || 20) * 1048576; let pos = 0, i = 0, guess = Math.max(1, Math.round(pages * max / file.size * 0.9));
+          while (pos < pages) {
+            let take = Math.min(guess, pages - pos); setStatus(st, `Parte ${i + 1} (páginas ${pos + 1}-${pos + take})…`); prog.set(pos / pages); await sleep(0);
+            const rng = t => Array.from({ length: t }, (_, j) => pos + j); let bytes = await build(rng(take));
+            while (bytes.length > max && take > 1) { take = Math.max(1, Math.floor(take * Math.max(0.3, Math.min(0.9, max / bytes.length * 0.95)))); bytes = await build(rng(take)); }
+            guess = Math.max(1, Math.floor(take * (bytes.length < max * 0.7 ? 1.25 : 1)));
+            emit(bytes, rng(take), i, 2); pos += take; i++;
+          }
+        } else {
+          const w = String(groups.length).length;
+          for (let i = 0; i < groups.length; i++) {
+            setStatus(st, `Parte ${i + 1} de ${groups.length}…`); prog.set(i / groups.length); await sleep(0);
+            emit(await build(groups[i]), groups[i], i, w);
+          }
         }
+        if (bad.length) throw new Error(`Atenção: as páginas ${bad.join(', ')} podem ter saído em branco. Não use essas partes.`);
       },
     });
   },
